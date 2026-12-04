@@ -124,6 +124,9 @@ section.first { border-top: 0; padding-top: 0; }
 .trip .amt span { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
 .gap { font-size: 12px; color: var(--muted); padding: 2px 0 8px 58px; letter-spacing: 0; }
 .gap.warn { color: var(--warn); }
+.yearodo { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.yearodo .grid2 { margin-top: 10px; }
+.yearodo .in { font-weight: 700; }
 .empty { padding: 28px 0; color: var(--muted); }
 
 .more { display: flex; flex-wrap: wrap; gap: 8px 18px; padding-top: 24px; border-top: 1px solid var(--line); margin-top: 8px; }
@@ -193,6 +196,14 @@ details[open] summary::before { content: "– "; }
       </div>
       <div class="bar"><i id="shareBar"></i></div>
       <div class="hint" id="shareTxt" style="margin-top:8px"></div>
+    </div>
+    <div class="yearodo">
+      <div class="label">Kilometerstand <span id="yoYear"></span></div>
+      <div class="grid2">
+        <div class="field"><label for="yoStart">Am 1.1.</label><input id="yoStart" class="in odo num" inputmode="numeric" autocomplete="off" placeholder="z. B. 296500"></div>
+        <div class="field"><label for="yoEnd">Am 31.12.</label><input id="yoEnd" class="in odo num" inputmode="numeric" autocomplete="off" placeholder="am Jahresende"></div>
+      </div>
+      <span class="hint" id="yoHint"></span>
     </div>
     <div id="yearWarn"></div>
   </section>
@@ -265,6 +276,10 @@ details[open] summary::before { content: "– "; }
       <span class="fl">Mitfahrer</span>
       <div class="stepper" data-stepper="sPass"><button type="button" data-d="-1" aria-label="Weniger Mitfahrer">−</button><output id="sPass" class="num">0</output><button type="button" data-d="1" aria-label="Mehr Mitfahrer">+</button></div>
     </div>
+    <div class="field" id="sNamesField" hidden>
+      <label for="sPassNames">Wer fährt mit?</label>
+      <input id="sPassNames" class="in" list="people" autocomplete="off" placeholder="z. B. Max Huber (Kamera)">
+    </div>
     <button class="btn solid go" type="submit">Los</button>
   </form>
 </main>
@@ -294,6 +309,11 @@ details[open] summary::before { content: "– "; }
     <div class="field">
       <span class="fl">Mitfahrer (beruflich mitgenommen)</span>
       <div class="stepper" data-stepper="tPass"><button type="button" data-d="-1" aria-label="Weniger Mitfahrer">−</button><output id="tPass" class="num">0</output><button type="button" data-d="1" aria-label="Mehr Mitfahrer">+</button></div>
+    </div>
+    <div class="field" id="tNamesField" hidden>
+      <label for="tPassNames">Wer ist mitgefahren?</label>
+      <input id="tPassNames" class="in" list="people" autocomplete="off" placeholder="z. B. Max Huber (Kamera), Anna Berger">
+      <span class="hint">Namen mit Komma trennen. Für das Finanzamt zählt: wer mitgefahren ist und warum.</span>
     </div>
 
     <div class="grid2">
@@ -396,6 +416,7 @@ details[open] summary::before { content: "– "; }
 
 <datalist id="places"></datalist>
 <datalist id="projects"></datalist>
+<datalist id="people"></datalist>
 <div class="toast" id="toast" hidden></div>
 
 <script src="exceljs.min.js"></script>
@@ -429,7 +450,7 @@ function load() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   s = s && typeof s === "object" ? s : {};
-  return { settings: { ...DEFAULTS, ...(s.settings || {}) }, trips: Array.isArray(s.trips) ? s.trips : [], active: s.active || null, dirty: !!s.dirty, lastSaved: s.lastSaved || null, year: s.year || null };
+  return { settings: { ...DEFAULTS, ...(s.settings || {}) }, trips: Array.isArray(s.trips) ? s.trips : [], active: s.active || null, dirty: !!s.dirty, lastSaved: s.lastSaved || null, year: s.year || null, yearOdo: s.yearOdo && typeof s.yearOdo === "object" ? s.yearOdo : {} };
 }
 function persist() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { toast("Speichern am Gerät fehlgeschlagen. Bitte in iCloud sichern."); } }
 function changed() { state.dirty = true; persist(); render(); }
@@ -466,6 +487,7 @@ function farKmEstimate(t) {
 function farKm(t) { return isSet(t.farKm) ? Number(t.farKm) : farKmEstimate(t); }
 function nightsOf(t) { if (isSet(t.nights)) return Number(t.nights); return t.endDate && t.date && t.endDate > t.date ? dayDiff(t.date, t.endDate) : 0; }
 function passKmOf(t) { const p = Number(t.passengers) || 0; if (!p) return 0; return isSet(t.passKm) ? Math.min(Number(t.passKm), totalKm(t)) : totalKm(t); }
+function passText(t, withKm) { const p = Number(t.passengers) || 0; if (!p) return ""; return `${p} Mitfahrer${t.passNames ? ` (${t.passNames})` : ""}${withKm != null ? ` auf ${fmtKm(withKm)} km` : ""}`; }
 function travelDays(t) { return t.endDate && t.date && t.endDate > t.date ? dayDiff(t.date, t.endDate) + 1 : 1; }
 
 /* Diäten for a duration, before the place and meal rules */
@@ -523,12 +545,24 @@ function lastOdo() { const t = lastTrip(); return t ? t.odoEnd : null; }
 function prevTripBefore(odo, excludeId) { let best = null; for (const t of state.trips) if (t.id !== excludeId && t.odoEnd != null && t.odoEnd <= odo && (!best || t.odoEnd > best.odoEnd)) best = t; return best; }
 function fmtDate(d) { return new Date(d + "T12:00").toLocaleDateString("de-AT", { day: "numeric", month: "short" }); }
 
-/* km split for a year: private km = gaps between consecutive business trips (plus up to a running trip's start) */
+/* km split for a year: private km = gaps between consecutive business trips,
+   plus from the 1.1. reading to the first trip and from the last trip to the 31.12. reading (or a running trip's start) */
+function yearOdo(year) { const o = (state.yearOdo || {})[year] || {}; return { start: isSet(o.start) ? Number(o.start) : null, end: isSet(o.end) ? Number(o.end) : null }; }
 function kmStats(year) {
   const trips = state.trips.filter(t => yearOf(t) === year && t.odoStart != null && t.odoEnd != null).sort((p, q) => p.odoStart - q.odoStart);
-  const out = { biz: 0, priv: 0, all: 0, from: null, to: null, toLabel: "", readings: 0, gaps: [], running: 0 };
-  if (!trips.length) return out;
-  out.from = trips[0].odoStart; out.readings = trips.length * 2;
+  const yo = yearOdo(year);
+  const out = { biz: 0, priv: 0, all: 0, from: null, to: null, fromLabel: "", toLabel: "", readings: 0, gaps: [], tail: null, running: 0, issues: [] };
+  if (!trips.length) {
+    if (yo.start != null && yo.end != null && yo.end >= yo.start) Object.assign(out, { priv: yo.end - yo.start, all: yo.end - yo.start, from: yo.start, to: yo.end, fromLabel: "Kilometerstand 1.1.", toLabel: "Kilometerstand 31.12.", readings: 2, tail: { from: yo.start, to: yo.end } });
+    return out;
+  }
+  out.from = trips[0].odoStart; out.fromLabel = `erste Dienstfahrt ${year}`; out.readings = trips.length * 2;
+  if (yo.start != null) {
+    if (yo.start <= trips[0].odoStart) {
+      out.from = yo.start; out.fromLabel = "Kilometerstand 1.1."; out.readings++;
+      if (yo.start < trips[0].odoStart) { out.priv += trips[0].odoStart - yo.start; out.gaps.push({ before: trips[0].id, from: yo.start, to: trips[0].odoStart, label: "Privatfahrten ab 1.1." }); }
+    } else out.issues.push(`Der Kilometerstand vom 1.1. (${fmtNum(yo.start)} km) ist größer als der Beginn der ersten Dienstfahrt (${fmtNum(trips[0].odoStart)} km). Bitte prüfen.`);
+  }
   let prevEnd = null, last = null;
   for (const t of trips) {
     out.biz += totalKm(t);
@@ -537,7 +571,13 @@ function kmStats(year) {
   }
   out.to = prevEnd; out.toLabel = `letzte Dienstfahrt, ${fmtDate(last.endDate || last.date)}`;
   const a = state.active;
-  if (a && a.odoStart > prevEnd && yearOf(a) === year) { out.running = a.odoStart - prevEnd; out.priv += out.running; out.to = a.odoStart; out.toLabel = "Start der laufenden Fahrt"; }
+  if (yo.end != null && yo.end >= prevEnd) {
+    out.readings++; out.to = yo.end; out.toLabel = "Kilometerstand 31.12.";
+    if (yo.end > prevEnd) { out.tail = { from: prevEnd, to: yo.end }; out.priv += yo.end - prevEnd; }
+  } else {
+    if (yo.end != null) out.issues.push(`Der Kilometerstand vom 31.12. (${fmtNum(yo.end)} km) ist kleiner als das Ende der letzten Dienstfahrt (${fmtNum(prevEnd)} km). Bitte prüfen.`);
+    if (a && a.odoStart > prevEnd && yearOf(a) === year) { out.running = a.odoStart - prevEnd; out.priv += out.running; out.to = a.odoStart; out.toLabel = "Start der laufenden Fahrt"; }
+  }
   out.all = out.biz + out.priv;
   return out;
 }
@@ -572,9 +612,15 @@ function render() {
     $("shareBox").hidden = false;
     $("shBiz").textContent = fmtKm(st.biz) + " km"; $("shPriv").textContent = fmtKm(st.priv) + " km"; $("shAll").textContent = fmtKm(st.all) + " km";
     $("shareBar").style.width = Math.min(100, pct) + "%";
-    $("shareTxt").innerHTML = `<b>${pct} % dienstlich, ${100 - pct} % privat.</b> Gezählt ab ${fmtNum(st.from)} km (erste Dienstfahrt ${y}) bis ${fmtNum(st.to)} km (${st.toLabel}).`;
+    $("shareTxt").innerHTML = `<b>${pct} % dienstlich, ${100 - pct} % privat.</b> Gezählt ab ${fmtNum(st.from)} km (${st.fromLabel}) bis ${fmtNum(st.to)} km (${st.toLabel}).`;
     if (pct >= 50) warns.push(`Das Auto wird zu ${pct} % betrieblich genutzt. Kilometergeld ist für Selbständige nur bei unter 50 % erlaubt, darüber gehört das Auto ins Betriebsvermögen. Bitte mit dem Steuerberater klären.`);
   } else $("shareBox").hidden = true;
+  warns.push(...st.issues);
+  const yo = yearOdo(y);
+  $("yoYear").textContent = y;
+  for (const [id, v] of [["yoStart", yo.start], ["yoEnd", yo.end]]) if (document.activeElement !== $(id)) $(id).value = v != null ? fmtNum(v) : "";
+  $("yoHint").textContent = yo.start == null && yo.end == null ? "Damit auch die Privatkilometer vor der ersten und nach der letzten Dienstfahrt zählen. Den Stand vom 31.12. am Jahresende eintragen."
+    : yo.end == null ? (y < new Date().getFullYear() ? "Stand vom 31.12. fehlt noch." : "Den Stand vom 31.12. am Jahresende eintragen.") : "";
   if (T.km > 30000) warns.push(`${fmtKm(T.km)} km dienstlich: Kilometergeld gibt es höchstens für 30.000 km im Jahr.`);
   $("yearWarn").innerHTML = warns.map(w => `<div class="warnbox">${esc(w)}</div>`).join("");
 
@@ -584,7 +630,7 @@ function render() {
   if (a) {
     $("odoActive").innerHTML = `${fmtNum(a.odoStart)}<small style="font-size:15px;font-weight:600;color:var(--muted);letter-spacing:0;margin-left:4px">km</small>`;
     $("activeSince").textContent = `Unterwegs seit ${a.date === todayStr() ? "" : fmtDate(a.date) + ", "}${a.t0} Uhr`;
-    $("activeProj").textContent = [a.project, a.passengers ? `${a.passengers} Mitfahrer` : ""].filter(Boolean).join(" · ");
+    $("activeProj").textContent = [a.project, passText(a)].filter(Boolean).join(" · ");
   }
 
   $("syncBox").classList.toggle("dirty", state.dirty);
@@ -595,27 +641,37 @@ function render() {
   const gapBefore = new Map(st.gaps.map(g => [g.before, g]));
   const all = state.trips.filter(t => t.odoStart != null && t.odoEnd != null).slice().sort((p, q) => p.odoStart - q.odoStart);
   const prevOf = new Map(); for (let i = 1; i < all.length; i++) prevOf.set(all[i].id, all[i - 1]);
-  let html = "", lastM = -1;
+  let html = st.tail && trips.length ? `<div class="gap num" style="padding-top:8px">${fmtKm(st.tail.to - st.tail.from)} km privat bis 31.12.</div>` : "", lastM = -1;
   for (const t of trips.slice().reverse()) {
     const d = new Date(t.date + "T12:00"), m = d.getMonth(), r = EV.get(t.id);
     if (m !== lastM) { html += `<div class="month label">${MONTHS[m]}</div>`; lastM = m; }
     const stops = (t.stops || []).filter(Boolean).join(" → ") || "–";
-    const extra = [t.passengers ? `${t.passengers} Mitfahrer` : "", r.nights ? `${r.nights} Nacht${r.nights > 1 ? "e" : ""}` : ""].filter(Boolean).join(" · ");
+    const extra = [passText(t), r.nights ? `${r.nights} Nacht${r.nights > 1 ? "e" : ""}` : ""].filter(Boolean).join(" · ");
     html += `<button class="trip" type="button" data-id="${esc(t.id)}">
       <div class="d"><b class="num">${pad(d.getDate())}</b><span>${d.toLocaleDateString("de-AT", { weekday: "short" }).replace(".", "")}</span></div>
       <div style="min-width:0"><div class="where">${esc(stops)}</div><div class="proj">${esc(t.project || "Ohne Projekt")}${extra ? `<span style="color:var(--muted)"> · ${esc(extra)}</span>` : ""}</div>${!r.diet && r.reason ? `<div class="reason">Keine Diäten: ${esc(r.reason)}</div>` : ""}</div>
       <div class="amt num">${eur0(Math.round(r.total * 100) / 100)}<span>${fmtKm(r.km)} km${r.hours ? " · " + fmtNum(r.hours, r.hours % 1 ? 1 : 0) + " h" : ""}</span></div></button>`;
     const p = prevOf.get(t.id), g = gapBefore.get(t.id);
-    if (g) html += `<div class="gap num">${fmtKm(g.to - g.from)} km privat</div>`;
+    if (g) html += `<div class="gap num">${fmtKm(g.to - g.from)} km privat${g.label ? " seit 1.1." : ""}</div>`;
     else if (p && t.odoStart < p.odoEnd) html += `<div class="gap warn num">Kilometerstand überschneidet sich mit der Fahrt davor (${fmtKm(p.odoEnd - t.odoStart)} km)</div>`;
   }
   $("tripList").innerHTML = html || `<div class="empty">Noch keine Fahrten ${y}. Tipp auf „Fahrt starten“, wenn du losfährst, oder trag eine Fahrt nach.</div>`;
 
-  const places = new Set([s.home]), projects = new Set();
-  for (const t of state.trips) { legPoints(t).forEach(p => p && places.add(p)); if (t.project) projects.add(t.project); }
+  const places = new Set([s.home]), projects = new Set(), people = new Set();
+  for (const t of state.trips) { legPoints(t).forEach(p => p && places.add(p)); if (t.project) projects.add(t.project); if (t.passNames) people.add(t.passNames); }
   $("places").innerHTML = [...places].map(p => `<option value="${esc(p)}">`).join("");
   $("projects").innerHTML = [...projects].map(p => `<option value="${esc(p)}">`).join("");
+  $("people").innerHTML = [...people].map(p => `<option value="${esc(p)}">`).join("");
 }
+
+/* km readings on 1.1. and 31.12. */
+for (const [id, k] of [["yoStart", "start"], ["yoEnd", "end"]]) $(id).addEventListener("change", () => {
+  const y = curYear(), v = parseOdo($(id).value);
+  state.yearOdo = state.yearOdo || {};
+  const o = { ...(state.yearOdo[y] || {}), [k]: v };
+  if (o.start == null && o.end == null) delete state.yearOdo[y]; else state.yearOdo[y] = o;
+  changed();
+});
 
 function show(id) { for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== id; window.scrollTo(0, 0); }
 let toastTimer;
@@ -646,18 +702,20 @@ function odoHint(el, odo, excludeId) {
 $("btnStart").onclick = () => {
   const lo = lastOdo();
   $("sOdo").value = ""; $("sOdo").placeholder = lo != null ? fmtNum(lo) : "z. B. 307900";
-  $("sDate").value = todayStr(); $("sTime").value = nowTime(); $("sProject").value = ""; setStepper("sPass", 0);
+  $("sDate").value = todayStr(); $("sTime").value = nowTime(); $("sProject").value = ""; setStepper("sPass", 0); $("sPassNames").value = ""; $("sNamesField").hidden = true;
   $("sOdoChips").innerHTML = lo != null ? `<button type="button" class="chip" id="chipSame">Seitdem nicht gefahren: ${fmtNum(lo)}</button>` : "";
   const c = $("chipSame"); if (c) c.onclick = () => { $("sOdo").value = lo; odoHint($("sOdoHint"), lo); };
   odoHint($("sOdoHint"), null);
   show("startView"); $("sOdo").focus();
 };
+$("sPass").addEventListener("input", () => { $("sNamesField").hidden = !(Number($("sPass").value) > 0); });
 $("sOdo").addEventListener("input", () => odoHint($("sOdoHint"), parseOdo($("sOdo").value)));
 $("startForm").onsubmit = (e) => {
   e.preventDefault();
   const odo = parseOdo($("sOdo").value);
   if (odo == null) { toast("Bitte den Kilometerstand vom Tacho eintragen."); return; }
   state.active = { odoStart: odo, date: $("sDate").value, t0: $("sTime").value, project: $("sProject").value.trim(), passengers: Number($("sPass").value) || 0 };
+  if (state.active.passengers) state.active.passNames = $("sPassNames").value.trim();
   persist(); render(); show("home"); toast("Gute Fahrt!");
 };
 $("btnCancelActive").onclick = () => $("cancelConfirm").hidden = false;
@@ -676,7 +734,7 @@ function openTrip(mode, t) {
   $("tOdo0").value = t.odoStart ?? ""; $("tOdo1").value = t.odoEnd ?? "";
   const lo = lastOdo(); $("tOdo0").placeholder = lo != null ? fmtNum(lo) : "";
   $("tProject").value = t.project || "";
-  setStepper("tPass", t.passengers || 0);
+  setStepper("tPass", t.passengers || 0); $("tPassNames").value = t.passNames || "";
   $("tDate0").value = t.date || todayStr(); $("tTime0").value = t.t0 || "";
   $("tDate1").value = t.endDate || t.date || todayStr(); $("tTime1").value = t.t1 || "";
   $("tFrom").value = t.from || state.settings.home; $("tTo").value = t.to || state.settings.home;
@@ -694,7 +752,7 @@ function readForm() {
     stops: draftStops.map(s => s.trim()).filter(Boolean),
     legKm: draftLegs.map(v => isSet(v) ? Number(v) : null),
     project: $("tProject").value.trim(),
-    passengers: Number($("tPass").value) || 0,
+    passengers: Number($("tPass").value) || 0, passNames: $("tPassNames").value.trim(),
     date: $("tDate0").value, t0: $("tTime0").value, endDate: $("tDate1").value || $("tDate0").value, t1: $("tTime1").value,
     from: $("tFrom").value.trim() || state.settings.home, to: $("tTo").value.trim() || state.settings.home,
     hoursManual: parseNum($("tHours").value), farKm: parseNum($("tFar").value),
@@ -740,7 +798,7 @@ function recalc() {
   $("tFar").placeholder = hasOdo ? `geschätzt ${fmtKm(farKmEstimate(f))} km` : "";
   $("tNights").placeholder = String(nightsOf({ ...f, nights: null }));
   $("tPassKm").placeholder = hasOdo ? `alle ${fmtKm(km)} km` : "";
-  $("passKmField").hidden = !f.passengers;
+  $("passKmField").hidden = !f.passengers; $("tNamesField").hidden = !f.passengers;
   const hint = $("tOdoHint");
   if (hasOdo && f.odoEnd < f.odoStart) { hint.className = "hint warn"; hint.textContent = "km Ende ist kleiner als km Beginn."; }
   else if (hasOdo && km > 2500) { hint.className = "hint warn"; hint.textContent = `${fmtKm(km)} km – bitte die Kilometerstände prüfen.`; }
@@ -765,7 +823,7 @@ $("tripForm").onsubmit = (e) => {
   const n = legPoints(f).length - 1;
   f.legKm = f.legKm.slice(0, n); while (f.legKm.length < n) f.legKm.push(null);
   if (!f.legKm.some(v => v != null)) f.legKm = [];
-  if (!f.passengers) f.passKm = null;
+  if (!f.passengers) { f.passKm = null; f.passNames = ""; }
   if (editing.mode === "edit") {
     const i = state.trips.findIndex(t => t.id === editing.id);
     if (i >= 0) state.trips[i] = { ...state.trips[i], ...f };
@@ -783,7 +841,7 @@ $("btnDelYes").onclick = () => { state.trips = state.trips.filter(t => t.id !== 
 
 $("btnEnd").onclick = () => {
   const a = state.active;
-  openTrip("end", { odoStart: a.odoStart, date: a.date, t0: a.t0, endDate: todayStr(), t1: nowTime(), project: a.project, passengers: a.passengers || 0 });
+  openTrip("end", { odoStart: a.odoStart, date: a.date, t0: a.t0, endDate: todayStr(), t1: nowTime(), project: a.project, passengers: a.passengers || 0, passNames: a.passNames || "" });
 };
 $("btnManual").onclick = () => openTrip("new", { date: todayStr() });
 $("tripList").addEventListener("click", (e) => { const b = e.target.closest(".trip"); if (!b) return; const t = state.trips.find(x => x.id === b.dataset.id); if (t) openTrip("edit", t); });
@@ -890,19 +948,25 @@ async function buildWorkbook(year) {
     const g = gapBefore.get(t.id);
     if (g) {
       const r = ws.getRow(row);
-      r.values = [null, null, null, "Privatfahrten", null, g.from, g.to, null, g.to - g.from];
+      r.values = [null, null, null, g.label || "Privatfahrten", null, g.from, g.to, null, g.to - g.from];
       styleRow(r, { font: { italic: true, color: { argb: XC.muted } }, fill: XC.paper });
       row++;
     }
     const e = EV.get(t.id), r = ws.getRow(row);
     const back = t.endDate && t.endDate !== t.date ? `${new Date(t.endDate + "T12:00").toLocaleDateString("de-AT", { day: "2-digit", month: "2-digit" })} ${t.t1 || ""}`.trim() : (t.t1 || null);
-    const note = [e.diet ? e.reason : (e.reason ? "Keine Diäten: " + e.reason : ""), e.nights ? `${e.nights} Nächtigung${e.nights > 1 ? "en" : ""} à ${eur(s.nightRate)}` : "", t.passengers ? `${t.passengers} Mitfahrer auf ${fmtKm(e.passKm)} km` : ""].filter(Boolean).join("; ");
+    const note = [e.diet ? e.reason : (e.reason ? "Keine Diäten: " + e.reason : ""), e.nights ? `${e.nights} Nächtigung${e.nights > 1 ? "en" : ""} à ${eur(s.nightRate)}` : "", passText(t, e.passKm)].filter(Boolean).join("; ");
     r.values = [utcDate(t.date), t.t0 || null, back, routeText(t), t.project || "", t.odoStart, t.odoEnd, e.km, null,
       t.passengers || null, e.hours, e.kmEur, e.passEur || null, e.diet || null, e.nightEur || null,
       { formula: `SUM(L${row}:O${row})`, result: e.total }, note || null];
     styleRow(r);
     r.getCell(16).font = { ...base, bold: true };
     r.getCell(17).font = { ...base, size: 9, color: { argb: e.diet || !e.reason ? XC.muted : "FF9A4512" } };
+    row++;
+  }
+  if (st.tail) {
+    const r = ws.getRow(row);
+    r.values = [null, null, null, "Privatfahrten bis 31.12.", null, st.tail.from, st.tail.to, null, st.tail.to - st.tail.from];
+    styleRow(r, { font: { italic: true, color: { argb: XC.muted } }, fill: XC.paper });
     row++;
   }
   const lastData = row - 1, has = lastData >= firstData;
@@ -953,7 +1017,7 @@ async function buildWorkbook(year) {
     ["Anteil dienstlich", { formula: `IF(E${kmStart + 2}=0,0,E${kmStart}/E${kmStart + 2})`, result: st.all ? st.biz / st.all : 0 }, "0%", true],
   ]);
   const note = ws.getCell(`D${row}`);
-  note.value = `Privat = Kilometer laut Tacho zwischen den Dienstfahrten, ab ${fmtNum(st.from)} km bis ${fmtNum(st.to)} km (${st.toLabel}).`;
+  note.value = st.from != null ? `Privat = Kilometer laut Tacho außerhalb der Dienstfahrten, ab ${fmtNum(st.from)} km (${st.fromLabel}) bis ${fmtNum(st.to)} km (${st.toLabel}).` : "";
   note.font = { name: "Arial", size: 9, italic: true, color: { argb: XC.muted } };
 
   // machine-readable copy so the app can load the file again (hidden)
@@ -962,6 +1026,7 @@ async function buildWorkbook(year) {
   data.addRow([JSON.stringify({ type: "settings", ...s })]);
   for (const t of state.trips) data.addRow([JSON.stringify({ type: "trip", ...t })]);
   if (state.active) data.addRow([JSON.stringify({ type: "active", ...state.active })]);
+  for (const [yr, o] of Object.entries(state.yearOdo || {})) data.addRow([JSON.stringify({ type: "yearOdo", year: Number(yr), ...o })]);
   return wb;
 }
 async function workbookBlob(year) {
@@ -1002,16 +1067,17 @@ function buildPdf(year) {
   const body = [];
   for (const t of trips) {
     const g = gapBefore.get(t.id);
-    if (g) body.push({ priv: true, cells: ["", "", "Privatfahrten", "", fmtNum(g.from), fmtNum(g.to), "", fmtKm(g.to - g.from), "", "", "", "", ""] });
+    if (g) body.push({ priv: true, cells: ["", "", g.label || "Privatfahrten", "", fmtNum(g.from), fmtNum(g.to), "", fmtKm(g.to - g.from), "", "", "", "", ""] });
     const e = EV.get(t.id);
     const back = t.endDate && t.endDate !== t.date ? `${new Date(t.endDate + "T12:00").toLocaleDateString("de-AT", { day: "2-digit", month: "2-digit" })} ${t.t1 || ""}`.trim() : (t.t1 || "");
     const time = t.t0 || back ? `${t.t0 || "?"} - ${back || "?"}` : "";
-    const note = [e.diet ? e.reason : (e.reason ? "Keine Diäten: " + e.reason : ""), e.nights ? `${e.nights} Nächtigung${e.nights > 1 ? "en" : ""}` : "", t.passengers ? `${t.passengers} Mitfahrer` : ""].filter(Boolean).join("; ");
+    const note = [e.diet ? e.reason : (e.reason ? "Keine Diäten: " + e.reason : ""), e.nights ? `${e.nights} Nächtigung${e.nights > 1 ? "en" : ""}` : "", passText(t)].filter(Boolean).join("; ");
     body.push({ note, cells: [
       new Date(t.date + "T12:00").toLocaleDateString("de-AT", { day: "2-digit", month: "2-digit", year: "numeric" }), time,
       pdfText(routeText(t)), pdfText(t.project || ""), fmtNum(t.odoStart), fmtNum(t.odoEnd), fmtKm(e.km), "",
       e.hours ? fmtNum(e.hours, e.hours % 1 ? 2 : 0) : "", eurPdf(e.kmEur), eurPdf(e.diet), eurPdf(r2(e.passEur + e.nightEur)), eur(e.total)] });
   }
+  if (st.tail) body.push({ priv: true, cells: ["", "", "Privatfahrten bis 31.12.", "", fmtNum(st.tail.from), fmtNum(st.tail.to), "", fmtKm(st.tail.to - st.tail.from), "", "", "", "", ""] });
   const head = [["Datum", "Zeit", "Route", "Projekt / Zweck", "km Beginn", "km Ende", "km dienstl.", "km privat", "Dauer h", "Kilometer-\ngeld", "Diäten", "Mitfahrer /\nNächtigung", "Summe"]];
   const foot = [["", "", `Summe ${year}`, "", "", "", fmtKm(T.km), fmtKm(st.priv - st.running), "", eur(T.kmEur), eur(T.diet), eur(r2(T.passEur + T.nightEur)), eur(T.total)]];
   const right = { halign: "right" };
@@ -1056,7 +1122,7 @@ function buildPdf(year) {
     ["Dienstlich", fmtKm(st.biz) + " km"], ["Privat", fmtKm(st.priv) + " km"], ["Gesamt gefahren", fmtKm(st.all) + " km"], ["Anteil dienstlich", pct + " %", true],
   ]);
   doc.setFont("helvetica", "italic"); doc.setFontSize(8); doc.setTextColor(...PDF_MUTED);
-  if (st.from != null) doc.text(pdfText(`Privat = Kilometer laut Tacho zwischen den Dienstfahrten, ab ${fmtNum(st.from)} km bis ${fmtNum(st.to)} km (${st.toLabel}).`), M, Math.max(y1, y2) + 6);
+  if (st.from != null) doc.text(pdfText(`Privat = Kilometer laut Tacho außerhalb der Dienstfahrten, ab ${fmtNum(st.from)} km (${st.fromLabel}) bis ${fmtNum(st.to)} km (${st.toLabel}).`), M, Math.max(y1, y2) + 6);
 
   // page footer
   const n = doc.getNumberOfPages();
@@ -1094,8 +1160,8 @@ $("fileIn").onchange = async () => {
     if (!sh) throw new Error("Diese Datei kommt nicht aus der Fahrtenbuch-App (Blatt „_data“ fehlt).");
     const rows = [];
     sh.eachRow((r, i) => { if (i === 1) return; const v = r.getCell(1).value; const txt = v && typeof v === "object" && v.richText ? v.richText.map(x => x.text).join("") : v; if (txt) rows.push(JSON.parse(String(txt))); });
-    const trips = [], out = { settings: null, trips, active: null };
-    for (const r of rows) { const { type, ...rest } = r; if (type === "settings") out.settings = rest; else if (type === "trip") trips.push(rest); else if (type === "active") out.active = rest; }
+    const trips = [], out = { settings: null, trips, active: null, yearOdo: {} };
+    for (const r of rows) { const { type, ...rest } = r; if (type === "settings") out.settings = rest; else if (type === "trip") trips.push(rest); else if (type === "active") out.active = rest; else if (type === "yearOdo") { const { year, ...o } = rest; out.yearOdo[year] = o; } }
     pendingLoad = out;
     $("loadConfirmTxt").textContent = `${f.name}: ${trips.length} Fahrten. Ersetzt die Fahrten auf diesem Gerät${state.dirty ? " (ungesicherte Änderungen gehen verloren)" : ""}.`;
     $("loadConfirm").hidden = false; $("loadConfirm").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -1106,6 +1172,7 @@ $("btnLoadYes").onclick = () => {
   if (!pendingLoad) return;
   state.trips = pendingLoad.trips;
   if (pendingLoad.settings) state.settings = { ...DEFAULTS, ...pendingLoad.settings };
+  state.yearOdo = pendingLoad.yearOdo || {};
   if (pendingLoad.active && !state.active) state.active = pendingLoad.active;
   state.dirty = false; state.lastSaved = new Date().toISOString();
   pendingLoad = null; $("loadConfirm").hidden = true; persist(); render(); toast("Fahrten geladen");
