@@ -250,7 +250,7 @@ details[open] summary::before { content: "– "; }
     <button class="btn solid" id="btnLoadYes" type="button">Laden</button>
     <button class="btn line" id="btnLoadNo" type="button">Abbrechen</button>
   </div>
-  <p class="foot">Die Fahrten liegen auf diesem Gerät. Die Excel-Datei in iCloud ist deine Sicherung und das Fahrtenbuch für die Buchhaltung. Die Regeln sind nach bestem Wissen umgesetzt und ersetzen keine Steuerberatung.</p>
+  <p class="foot">Die Fahrten liegen auf diesem Gerät. Die Excel-Datei in iCloud ist deine Sicherung und das Fahrtenbuch für die Buchhaltung. Die Regeln sind nach bestem Wissen umgesetzt und ersetzen keine Steuerberatung.<br><span class="num">Version 7 · 4.12.2026</span></p>
 </main>
 
 <!-- START -->
@@ -1186,7 +1186,12 @@ document.querySelectorAll('input[type="time"]').forEach(el => el.addEventListene
 
 /* ---------- boot ---------- */
 render();
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  /* a new version took over: reload once so it shows straight away */
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloaded && !state.active && $("home").hidden === false) { reloaded = true; location.reload(); } });
+}
 </script>
 </body>
 </html>
