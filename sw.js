@@ -1,6 +1,6 @@
 // Offline cache. The page itself is loaded fresh from the network when online (so updates arrive at once)
 // and from the cache when offline. Libraries, fonts and icons come from the cache.
-const CACHE = "fahrtenbuch-v7";
+const CACHE = "fahrtenbuch-v8";
 const FILES = ["./", "index.html", "exceljs.min.js", "jspdf.umd.min.js", "jspdf.plugin.autotable.min.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png", "icon.svg", "geist-latin.woff2"];
 self.addEventListener("install", e => {
   self.skipWaiting();
