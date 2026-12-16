@@ -145,6 +145,13 @@ form { display: grid; gap: 18px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { border: 0; background: var(--petrol-soft); color: var(--petrol); border-radius: 999px; padding: 7px 12px; font-size: 14px; font-weight: 600; cursor: pointer; }
 .stops { display: grid; gap: 8px; }
+.stopbtn { width: 100%; margin-top: 16px; padding: 15px 16px; font-size: 16px; }
+.vstops { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.vstops:empty { display: none; }
+.vstops li { display: grid; grid-template-columns: 48px minmax(0, 1fr) 40px; gap: 8px; align-items: center; background: var(--field); box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r); padding: 8px 6px 8px 12px; font-size: 15px; }
+.vstops li .t { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 14px; }
+.vstops li small { display: block; color: var(--muted); font-size: 13px; }
+.vstops li .x { height: 36px; }
 .stoprow { display: grid; grid-template-columns: minmax(0, 1fr) 46px; gap: 8px; }
 .x { border: 0; background: transparent; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r); font-size: 20px; color: var(--muted); cursor: pointer; }
 .legs { display: grid; gap: 8px; }
@@ -224,11 +231,13 @@ form[data-mode="public"] .caronly, form:not([data-mode="public"]) .pubonly { dis
     </div>
     <div class="big num" id="odoActive" style="margin-top:10px">–</div>
     <div class="hint" id="activeProj" style="margin-top:6px"></div>
+    <ol class="vstops" id="activeStops"></ol>
     <div id="cancelConfirm" class="confirm" hidden style="margin-top:14px">
       <span>Gestartete Fahrt verwerfen?</span>
       <button class="btn danger" id="btnCancelYes" type="button">Verwerfen</button>
       <button class="btn line" id="btnCancelNo" type="button">Behalten</button>
     </div>
+    <button class="btn line stopbtn" id="btnStop" type="button">+ Stopp</button>
     <button class="btn solid go" id="btnEnd" type="button">Fahrt beenden</button>
   </section>
 
@@ -253,7 +262,7 @@ form[data-mode="public"] .caronly, form:not([data-mode="public"]) .pubonly { dis
     <button class="btn solid" id="btnLoadYes" type="button">Laden</button>
     <button class="btn line" id="btnLoadNo" type="button">Abbrechen</button>
   </div>
-  <p class="foot">Die Fahrten liegen auf diesem Gerät. Die Excel-Datei in iCloud ist deine Sicherung und das Fahrtenbuch für die Buchhaltung. Die Regeln sind nach bestem Wissen umgesetzt und ersetzen keine Steuerberatung.<br><span class="num">Version 8 · 7.12.2026</span></p>
+  <p class="foot">Die Fahrten liegen auf diesem Gerät. Die Excel-Datei in iCloud ist deine Sicherung und das Fahrtenbuch für die Buchhaltung. Die Regeln sind nach bestem Wissen umgesetzt und ersetzen keine Steuerberatung.<br><span class="num">Version 9 · 16.12.2026</span></p>
 </main>
 
 <!-- START -->
@@ -291,6 +300,29 @@ form[data-mode="public"] .caronly, form:not([data-mode="public"]) .pubonly { dis
       <input id="sPassNames" class="in" list="people" autocomplete="off" placeholder="z. B. Max Huber (Kamera)">
     </div>
     <button class="btn solid go" type="submit">Los</button>
+  </form>
+</main>
+
+<!-- STOP during a running trip -->
+<main id="stopView" class="wrap view" hidden>
+  <div class="vhead"><button class="btn text" data-back type="button">‹ Zurück</button></div>
+  <h2 class="vtitle">Stopp</h2>
+  <form id="stopForm">
+    <div class="field">
+      <label for="xPlace">Wo bist du?</label>
+      <input id="xPlace" class="in" list="places" autocomplete="off" placeholder="z. B. Verleih Wien, Max abholen" required>
+    </div>
+    <div class="grid2">
+      <div class="field caronly"><label for="xOdo">km-Stand (optional)</label><input id="xOdo" class="in num" inputmode="numeric" autocomplete="off"></div>
+      <div class="field"><label for="xTime">Uhrzeit</label><input id="xTime" class="in" type="time" step="900"></div>
+    </div>
+    <span class="hint caronly" id="xOdoHint">Mit km-Stand werden die Teilstrecken genau berechnet. Ohne wird geschätzt.</span>
+    <label class="check caronly" style="margin-top:4px"><input type="checkbox" id="xPick"> Hier steigt jemand zu</label>
+    <div class="field caronly" id="xPickField" hidden>
+      <label for="xPickName">Wer?</label>
+      <input id="xPickName" class="in" list="people" autocomplete="off" placeholder="z. B. Max Huber (Kamera)">
+    </div>
+    <button class="btn solid go" type="submit">Stopp speichern</button>
   </form>
 </main>
 
@@ -662,6 +694,12 @@ function render() {
     $("odoActive").innerHTML = isPublic(a) ? "Öffis" : `${fmtNum(a.odoStart)}<small style="font-size:15px;font-weight:600;color:var(--muted);letter-spacing:0;margin-left:4px">km</small>`;
     $("activeSince").textContent = `Unterwegs seit ${a.date === todayStr() ? "" : fmtDate(a.date) + ", "}${a.t0} Uhr`;
     $("activeProj").textContent = [a.project, passText(a)].filter(Boolean).join(" · ");
+    $("activeStops").innerHTML = (a.stops || []).map((st, i) => {
+      const sub = [st.odo != null ? fmtNum(st.odo) + " km" : "", st.pickup != null ? `${st.pickup || "Mitfahrer"} steigt zu` : ""].filter(Boolean).join(" · ");
+      return `<li><span class="t">${esc(st.time || "")}</span><span>${esc(st.place)}${sub ? `<small>${esc(sub)}</small>` : ""}</span><button type="button" class="x" data-rmstop="${i}" aria-label="Stopp ${esc(st.place)} entfernen">×</button></li>`;
+    }).join("");
+  } else {
+    $("activeStops").innerHTML = "";
   }
 
   $("syncBox").classList.toggle("dirty", state.dirty);
@@ -765,6 +803,43 @@ $("btnCancelActive").onclick = () => $("cancelConfirm").hidden = false;
 $("btnCancelNo").onclick = () => $("cancelConfirm").hidden = true;
 $("btnCancelYes").onclick = () => { state.active = null; $("cancelConfirm").hidden = true; persist(); render(); };
 
+/* ---------- stop during a running trip (pick someone up, rental, …) ---------- */
+const lastActiveOdo = (a) => { let o = a.odoStart; for (const st of a.stops || []) if (st.odo != null) o = st.odo; return o; };
+$("btnStop").onclick = () => {
+  const a = state.active; if (!a) return;
+  $("stopForm").dataset.mode = isPublic(a) ? "public" : "car";
+  $("xPlace").value = ""; $("xOdo").value = ""; $("xTime").value = nowTime(); $("xPick").checked = false; $("xPickName").value = ""; $("xPickField").hidden = true;
+  const lo = lastActiveOdo(a); $("xOdo").placeholder = lo != null ? fmtNum(lo) : "";
+  show("stopView"); $("xPlace").focus();
+};
+$("xPick").onchange = () => { $("xPickField").hidden = !$("xPick").checked; if ($("xPick").checked) $("xPickName").focus(); };
+$("stopForm").onsubmit = (e) => {
+  e.preventDefault();
+  const a = state.active; if (!a) { show("home"); return; }
+  const place = $("xPlace").value.trim(); if (!place) { toast("Bitte eintragen, wo du bist."); return; }
+  const car = !isPublic(a), odo = car ? parseOdo($("xOdo").value) : null, lo = lastActiveOdo(a);
+  if (odo != null && lo != null && odo < lo) { toast(`Der km-Stand ist kleiner als zuletzt (${fmtNum(lo)} km). Bitte prüfen.`); return; }
+  if (odo != null && lo != null && odo - lo > 2500) { toast("Mehr als 2.500 km seit dem letzten Stand. Bitte den km-Stand prüfen."); return; }
+  const st = { place, time: $("xTime").value || nowTime() };
+  if (odo != null) st.odo = odo;
+  if (car && $("xPick").checked) {
+    st.pickup = $("xPickName").value.trim();
+    a.passengers = (Number(a.passengers) || 0) + 1;
+    a.passNames = [a.passNames, st.pickup].filter(Boolean).join(", ");
+  }
+  (a.stops = a.stops || []).push(st);
+  persist(); render(); show("home"); toast(`Stopp „${place}“ gespeichert`);
+};
+$("activeStops").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-rmstop]"); if (!b) return;
+  const a = state.active, i = Number(b.dataset.rmstop), st = a.stops[i]; if (!st) return;
+  if (st.pickup != null) { // undo the passenger who got in there
+    a.passengers = Math.max(0, (Number(a.passengers) || 0) - 1);
+    if (st.pickup) { const names = (a.passNames || "").split(", "); const k = names.lastIndexOf(st.pickup); if (k >= 0) names.splice(k, 1); a.passNames = names.join(", "); }
+  }
+  a.stops.splice(i, 1); persist(); render(); toast(`Stopp „${st.place}“ entfernt`);
+});
+
 /* ---------- trip form ---------- */
 let editing = null;
 let draftStops = [], draftLegs = [];
@@ -809,8 +884,13 @@ function readFormRaw() {
     date: $("tDate0").value, t0: $("tTime0").value, endDate: $("tDate1").value || $("tDate0").value, t1: $("tTime1").value,
     from: $("tFrom").value.trim() || state.settings.home, to: $("tTo").value.trim() || state.settings.home,
     hoursManual: parseNum($("tHours").value), farKm: parseNum($("tFar").value),
-    meals: parseNum($("tMeals").value) || 0, nights: parseNum($("tNights").value), passKm: parseNum($("tPassKm").value),
+    meals: parseNum($("tMeals").value) || 0, nights: parseNum($("tNights").value), passKm: passKmDefault(parseNum($("tPassKm").value)),
   };
+}
+// a passenger who got in at a stop rides from there (unless the km are typed in by hand)
+function passKmDefault(v) {
+  if (v != null || !editing || editing.passFromOdo == null) return v;
+  const end = parseOdo($("tOdo1").value); return end != null && end >= editing.passFromOdo ? end - editing.passFromOdo : null;
 }
 function renderStops() {
   $("stops").innerHTML = draftStops.map((s, i) => `<div class="stoprow">
@@ -851,7 +931,7 @@ function recalc() {
   $("cBreak").innerHTML = txt;
   $("tFar").placeholder = hasOdo ? `geschätzt ${fmtKm(farKmEstimate(f))} km` : "";
   $("tNights").placeholder = String(nightsOf({ ...f, nights: null }));
-  $("tPassKm").placeholder = hasOdo ? `alle ${fmtKm(km)} km` : "";
+  $("tPassKm").placeholder = hasOdo ? (editing && editing.passFromOdo != null && f.odoEnd >= editing.passFromOdo ? `ab Zustieg ${fmtKm(f.odoEnd - editing.passFromOdo)} km` : `alle ${fmtKm(km)} km`) : "";
   $("passKmField").hidden = !f.passengers; $("tNamesField").hidden = !f.passengers;
   const hint = $("tOdoHint");
   if (hasOdo && f.odoEnd < f.odoStart) { hint.className = "hint warn"; hint.textContent = "km Ende ist kleiner als km Beginn."; }
@@ -898,8 +978,15 @@ $("btnDelNo").onclick = () => $("delConfirm").hidden = true;
 $("btnDelYes").onclick = () => { state.trips = state.trips.filter(t => t.id !== editing.id); changed(); show("home"); toast("Fahrt gelöscht"); };
 
 $("btnEnd").onclick = () => {
-  const a = state.active;
-  openTrip("end", { odoStart: a.odoStart, date: a.date, t0: a.t0, endDate: todayStr(), t1: nowTime(), project: a.project, passengers: a.passengers || 0, passNames: a.passNames || "", mode: a.mode || "car" });
+  const a = state.active, sts = a.stops || [];
+  // stops from the way there become the first destinations; the empty field after them is for the main destination (optional)
+  const legKm = []; let prev = a.odoStart;
+  sts.forEach(st => { legKm.push(st.odo != null && prev != null ? st.odo - prev : null); prev = st.odo != null ? st.odo : null; });
+  const firstPick = sts.find(st => st.pickup != null);
+  openTrip("end", { odoStart: a.odoStart, date: a.date, t0: a.t0, endDate: todayStr(), t1: nowTime(), project: a.project, passengers: a.passengers || 0, passNames: a.passNames || "", mode: a.mode || "car",
+    stops: sts.length ? sts.map(st => st.place).concat([""]) : undefined, legKm: legKm.some(v => v != null) ? legKm : undefined });
+  // nobody in the car at the start, someone got in on the way: passenger km count from there
+  if (!(Number(a.passengers) - sts.filter(st => st.pickup != null).length) && firstPick && firstPick.odo != null) { editing.passFromOdo = firstPick.odo; recalc(); }
 };
 $("btnManual").onclick = () => openTrip("new", { date: todayStr() });
 $("tripList").addEventListener("click", (e) => { const b = e.target.closest(".trip"); if (!b) return; const t = state.trips.find(x => x.id === b.dataset.id); if (t) openTrip("edit", t); });
