@@ -272,7 +272,7 @@ form[data-mode="public"] .caronly, form:not([data-mode="public"]) .pubonly { dis
     <button class="btn solid" id="btnLoadYes" type="button">Laden</button>
     <button class="btn line" id="btnLoadNo" type="button">Abbrechen</button>
   </div>
-  <p class="foot">Die Fahrten liegen auf diesem Gerät. Die Excel-Datei in iCloud ist deine Sicherung und das Fahrtenbuch für die Buchhaltung. Die Regeln sind nach bestem Wissen umgesetzt und ersetzen keine Steuerberatung.<br><span class="num">Version 11 · 16.12.2026</span></p>
+  <p class="foot">Die Fahrten liegen auf diesem Gerät. Die Excel-Datei in iCloud ist deine Sicherung und das Fahrtenbuch für die Buchhaltung. Die Regeln sind nach bestem Wissen umgesetzt und ersetzen keine Steuerberatung.<br><span class="num">Version 12 · 22.12.2026</span></p>
 </main>
 
 <!-- START -->
@@ -415,9 +415,9 @@ form[data-mode="public"] .caronly, form:not([data-mode="public"]) .pubonly { dis
         </div>
         <div class="rowfields">
           <div class="field"><label for="tMeals">Gestellte Mahlzeiten</label><input id="tMeals" class="in" inputmode="numeric" autocomplete="off" placeholder="0"></div>
-          <div class="field"><label for="tNights">Nächtigungen</label><input id="tNights" class="in" inputmode="numeric" autocomplete="off"></div>
+          <div class="field"><label for="tNights">Nächte mit Pauschale</label><input id="tNights" class="in" inputmode="numeric" autocomplete="off"></div>
         </div>
-        <span class="hint" style="margin-top:-10px">Mittag- oder Abendessen, das bezahlt wurde (z. B. Catering): je 15 € weniger Diäten. Nächtigungen: 17 € pauschal pro Nacht, leer = automatisch aus den Daten, 0 wenn das Hotel extra abgerechnet wird.</span>
+        <span class="hint" style="margin-top:-10px">Mittag- oder Abendessen, das bezahlt wurde (z. B. Catering): je 15 € weniger Diäten. Nächtigungen: Bei einer Hotelrechnung 0 lassen, die Rechnung gehört zu den Ausgaben. Nur ohne Hotelrechnung die Anzahl der Nächte eintragen, dann zählen 17 € pauschal pro Nacht.</span>
         <div class="field caronly" id="passKmField">
           <label for="tPassKm">Davon km mit Mitfahrern</label>
           <input id="tPassKm" class="in" inputmode="decimal" autocomplete="off">
@@ -556,7 +556,8 @@ function farKmEstimate(t) {
   return Math.round(best * 10) / 10;
 }
 function farKm(t) { return isSet(t.farKm) ? Number(t.farKm) : farKmEstimate(t); }
-function nightsOf(t) { if (isSet(t.nights)) return Number(t.nights); return t.endDate && t.date && t.endDate > t.date ? dayDiff(t.date, t.endDate) : 0; }
+/* flat rate per night only when entered on purpose; empty = 0, because a hotel bill is booked separately */
+function nightsOf(t) { return isSet(t.nights) ? Number(t.nights) : 0; }
 function passKmOf(t) { const p = Number(t.passengers) || 0; if (!p) return 0; return isSet(t.passKm) ? Math.min(Number(t.passKm), totalKm(t)) : totalKm(t); }
 function passText(t, withKm) { const p = Number(t.passengers) || 0; if (!p) return ""; return `${p} Mitfahrer${t.passNames ? ` (${t.passNames})` : ""}${withKm != null ? ` auf ${fmtKm(withKm)} km` : ""}`; }
 const isPublic = (t) => t && t.mode === "public";
@@ -949,12 +950,13 @@ function recalc() {
   if (hasOdo) bits.push(`Kilometergeld <b>${eur(r.kmEur)}</b>`);
   if (r.passEur) bits.push(`Mitfahrer <b>${eur(r.passEur)}</b>`);
   if (r.nightEur) bits.push(`Nächtigung <b>${eur(r.nightEur)}</b>`);
+  else if (f.endDate > f.date) bits.push("Nächtigung <b>0 €</b> (Hotelrechnung zu den Ausgaben)");
   if (r.ticket) bits.push(`Ticket <b>${eur(r.ticket)}</b>`);
   let txt = bits.join(" · ");
   if (r.reason) txt += `${txt ? "<br>" : ""}<span style="color:var(--warn)">${r.diet ? "" : "Keine Diäten: "}${esc(r.reason)}</span>`;
   $("cBreak").innerHTML = txt;
   $("tFar").placeholder = hasOdo ? `geschätzt ${fmtKm(farKmEstimate(f))} km` : "";
-  $("tNights").placeholder = String(nightsOf({ ...f, nights: null }));
+  $("tNights").placeholder = "0";
   $("tPassKm").placeholder = hasOdo ? (editing && editing.passFromOdo != null && f.odoEnd >= editing.passFromOdo ? `ab Zustieg ${fmtKm(f.odoEnd - editing.passFromOdo)} km` : `alle ${fmtKm(km)} km`) : "";
   $("passKmField").hidden = !f.passengers; $("tNamesField").hidden = !f.passengers;
   const hint = $("tOdoHint");
