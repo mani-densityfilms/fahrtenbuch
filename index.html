@@ -272,7 +272,7 @@ form[data-mode="public"] .caronly, form:not([data-mode="public"]) .pubonly { dis
     <button class="btn solid" id="btnLoadYes" type="button">Laden</button>
     <button class="btn line" id="btnLoadNo" type="button">Abbrechen</button>
   </div>
-  <p class="foot">Die Fahrten liegen auf diesem Gerät. Die Excel-Datei in iCloud ist deine Sicherung und das Fahrtenbuch für die Buchhaltung. Die Regeln sind nach bestem Wissen umgesetzt und ersetzen keine Steuerberatung.<br><span class="num">Version 12 · 22.12.2026</span></p>
+  <p class="foot">Die Fahrten liegen auf diesem Gerät. Die Excel-Datei in iCloud ist deine Sicherung und das Fahrtenbuch für die Buchhaltung. Die Regeln sind nach bestem Wissen umgesetzt und ersetzen keine Steuerberatung.<br><span class="num">Version 13 · 22.12.2026</span></p>
 </main>
 
 <!-- START -->
@@ -755,7 +755,25 @@ for (const [id, k] of [["yoStart", "start"], ["yoEnd", "end"]]) $(id).addEventLi
   changed();
 });
 
-function show(id) { for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== id; window.scrollTo(0, 0); }
+function display(id, y) { for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== id; window.scrollTo(0, y || 0); }
+/* Every page above the start page is one step in the browser history, so the iPhone swipe from the left edge goes back. */
+let homeY = 0; // scroll position of the start page, restored when going back
+const inView = () => !!(history.state && history.state.view);
+function show(id) {
+  if (id !== "home") {
+    if (!$("home").hidden) homeY = window.scrollY;
+    if (inView()) history.replaceState({ view: id }, ""); else history.pushState({ view: id }, "");
+  } else { homeY = 0; if (inView()) history.back(); }
+  display(id);
+}
+function goBack() { if (inView()) history.back(); else show("home"); }
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+if (inView()) history.replaceState(null, ""); // after a reload the start page is shown
+window.addEventListener("popstate", () => {
+  if (inView()) { history.back(); return; } // swiping forward does not reopen a form that was saved or left
+  if (document.activeElement) document.activeElement.blur();
+  display("home", homeY);
+});
 let toastTimer;
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 2800); }
 
@@ -1016,7 +1034,7 @@ $("btnEnd").onclick = () => {
 };
 $("btnManual").onclick = () => openTrip("new", { date: todayStr() });
 $("tripList").addEventListener("click", (e) => { const b = e.target.closest(".trip"); if (!b) return; const t = state.trips.find(x => x.id === b.dataset.id); if (t) openTrip("edit", t); });
-document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => show("home"));
+document.querySelectorAll("[data-back]").forEach(b => b.onclick = goBack);
 $("year").onchange = () => { state.year = Number($("year").value); persist(); render(); };
 
 /* ---------- theme (per device, not part of the Excel file) ---------- */
