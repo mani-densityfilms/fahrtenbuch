@@ -10,7 +10,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#EFEDE6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#131312" media="(prefers-color-scheme: dark)">
-<script>try { var th = localStorage.getItem("fahrtenbuch.theme"); if (th === "light" || th === "dark") document.documentElement.dataset.theme = th; } catch (e) {}</script>
+<script>try { var th = localStorage.getItem("fahrtenbuch.theme"); if (th === "light" || th === "dark") document.documentElement.dataset.theme = th; } catch (e) {}
+  try { var ow = JSON.parse(localStorage.getItem("fahrtenbuch.v1")).settings.owner; if (ow) document.documentElement.dataset.owner = ow; } catch (e) {}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -23,6 +24,7 @@
 :root {
   --paper: #EFEDE6;  --ink: #111111;  --muted: #6E6C66;  --line: #D9D6CC;
   --field: #FFFFFF;  --petrol: #174D68; --petrol-ink: #FFFFFF; --petrol-soft: #DCE3E3;
+  --mani: #7A5C1E; --mani-ink: #FFFFFF; --mani-soft: #EFE3C6; --tobi: #174D68; --tobi-ink: #FFFFFF; --tobi-soft: #DCE3E3;
   --warn: #9A4512;   --warn-soft: #F3E2D2; --priv: #C9C5B9;
   --font: "Geist", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --r: 7px;
@@ -31,11 +33,16 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --paper: #131312; --ink: #EFEDE6; --muted: #9A978E; --line: #2C2B28;
   --field: #1D1C1A; --petrol: #7DB3CF; --petrol-ink: #0B1A22; --petrol-soft: #1B2B33;
+  --mani: #D9B46A; --mani-ink: #1A1408; --mani-soft: #33291A; --tobi: #7DB3CF; --tobi-ink: #0B1A22; --tobi-soft: #1B2B33;
   --warn: #E9A06A; --warn-soft: #34231536; --priv: #4A4843; color-scheme: dark; } }
 :root[data-theme="dark"] {
   --paper: #131312; --ink: #EFEDE6; --muted: #9A978E; --line: #2C2B28;
   --field: #1D1C1A; --petrol: #7DB3CF; --petrol-ink: #0B1A22; --petrol-soft: #1B2B33;
+  --mani: #D9B46A; --mani-ink: #1A1408; --mani-soft: #33291A; --tobi: #7DB3CF; --tobi-ink: #0B1A22; --tobi-soft: #1B2B33;
   --warn: #E9A06A; --warn-soft: #34231536; --priv: #4A4843; color-scheme: dark; }
+/* each person has a colour, the same as in the Backoffice */
+:root[data-owner="Mani"] { --petrol: var(--mani); --petrol-ink: var(--mani-ink); --petrol-soft: var(--mani-soft); }
+:root[data-owner="Tobi"] { --petrol: var(--tobi); --petrol-ink: var(--tobi-ink); --petrol-soft: var(--tobi-soft); }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -188,6 +195,9 @@ details[open] summary::before { content: "– "; }
 .seg button { border: 0; background: transparent; border-radius: 5px; padding: 10px 6px; font-weight: 600; font-size: 15px; color: var(--muted); cursor: pointer; }
 .seg.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .seg button[aria-pressed="true"] { background: var(--petrol); color: var(--petrol-ink); }
+.seg button[data-owner="Mani"][aria-pressed="true"] { background: var(--mani); color: var(--mani-ink); }
+.seg button[data-owner="Tobi"][aria-pressed="true"] { background: var(--tobi); color: var(--tobi-ink); }
+.ownertag { font-size: 14px; font-weight: 700; letter-spacing: -0.01em; margin-left: 8px; padding: 3px 9px; border-radius: 99px; background: var(--petrol-soft); color: var(--petrol); vertical-align: 4px; }
 form[data-mode="public"] .caronly, form:not([data-mode="public"]) .pubonly { display: none !important; }
 .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--petrol); background: var(--petrol-soft); border-radius: 4px; padding: 1px 6px; margin-right: 6px; vertical-align: 1px; }
 .rowfields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: end; }
@@ -198,7 +208,7 @@ form[data-mode="public"] .caronly, form:not([data-mode="public"]) .pubonly { dis
 <!-- HOME -->
 <main id="home" class="wrap view">
   <header class="top">
-    <h1 class="mark">fahrtenbuch</h1>
+    <h1 class="mark">fahrtenbuch<span class="ownertag" id="ownerTag" hidden></span></h1>
     <select id="year" class="yearsel" aria-label="Jahr"></select>
   </header>
 
@@ -272,7 +282,7 @@ form[data-mode="public"] .caronly, form:not([data-mode="public"]) .pubonly { dis
     <button class="btn solid" id="btnLoadYes" type="button">Laden</button>
     <button class="btn line" id="btnLoadNo" type="button">Abbrechen</button>
   </div>
-  <p class="foot">Die Fahrten liegen auf diesem Gerät. Die Excel-Datei in iCloud ist deine Sicherung und das Fahrtenbuch für die Buchhaltung. Die Regeln sind nach bestem Wissen umgesetzt und ersetzen keine Steuerberatung.<br><span class="num">Version 13 · 22.12.2026</span></p>
+  <p class="foot">Die Fahrten liegen auf diesem Gerät. Die Excel-Datei in iCloud ist deine Sicherung und das Fahrtenbuch für die Buchhaltung. Die Regeln sind nach bestem Wissen umgesetzt und ersetzen keine Steuerberatung.<br><span class="num">Version 15 · 23.12.2026</span></p>
 </main>
 
 <!-- START -->
@@ -394,6 +404,9 @@ form[data-mode="public"] .caronly, form:not([data-mode="public"]) .pubonly { dis
       <div class="field"><label for="tTime1">Uhrzeit</label><input id="tTime1" class="in" type="time" step="900"></div>
     </div>
 
+    <label class="check"><input type="checkbox" id="tAbroad"> Reise ins Ausland</label>
+    <span class="hint" id="tAbroadHint" style="margin-top:-10px" hidden>Für Diäten im Ausland gelten eigene Sätze je Land. Die App rechnet mit den österreichischen, bitte prüfen.</span>
+
     <div class="calc" aria-live="polite">
       <div><span class="label">km</span><b class="num" id="cKm">–</b></div>
       <div><span class="label">Stunden</span><b class="num" id="cHours">–</b></div>
@@ -458,6 +471,14 @@ form[data-mode="public"] .caronly, form:not([data-mode="public"]) .pubonly { dis
       </div>
       <span class="hint">Automatisch folgt der Einstellung von iPhone oder Mac. Gilt nur für dieses Gerät.</span>
     </div>
+    <div class="field">
+      <span class="fl">Wem gehört dieses Fahrtenbuch?</span>
+      <div class="seg two" id="ownerSeg" role="group" aria-label="Wem gehört dieses Fahrtenbuch?">
+        <button type="button" data-owner="Mani" aria-pressed="false">Mani</button>
+        <button type="button" data-owner="Tobi" aria-pressed="false">Tobi</button>
+      </div>
+      <span class="hint">Damit die Fahrten im Backoffice bei der richtigen Person landen.</span>
+    </div>
     <div class="grid2">
       <div class="field"><label for="stHome">Betrieb / Zuhause</label><input id="stHome" class="in" required></div>
       <div class="field"><label for="stCar">Fahrzeug / Kennzeichen</label><input id="stCar" class="in" placeholder="z. B. AM-123AB"></div>
@@ -479,7 +500,7 @@ form[data-mode="public"] .caronly, form:not([data-mode="public"]) .pubonly { dis
       <span><b>Diäten:</b> nur bei einer Reise von mehr als 3 Stunden, bei der man mindestens 25 km vom Betrieb entfernt ist. 2,50 € pro angefangene Stunde, ab mehr als 11 Stunden die vollen 30 € pro 24 Stunden.</span>
       <span><b>Gleicher Ort:</b> keine Diäten mehr, wenn man öfter als 15 Tage im Jahr oder länger als 5 Tage durchgehend am selben Ort war. Nach 6 Monaten Pause beginnt die Zählung neu.</span>
       <span><b>Nächtigung:</b> 17 € pauschal pro Nacht im Inland oder stattdessen die Hotelrechnung.</span>
-      <span>Quellen: Unternehmensserviceportal (usp.gv.at), Reisekosten, Stand 1.1.2026; finanz.at, Taggeld, Stand 21.11.2026. Im Zweifel mit dem Steuerberater abklären.</span>
+      <span>Quellen: Unternehmensserviceportal (usp.gv.at), Reisekosten, Stand 1.1.2026; finanz.at, Taggeld, Stand 21.11.2026. Im Zweifel mit der Steuerberatung abklären.</span>
     </div>
     <button class="btn solid go" type="submit">Speichern</button>
   </form>
@@ -496,7 +517,7 @@ form[data-mode="public"] .caronly, form:not([data-mode="public"]) .pubonly { dis
 <script>
 "use strict";
 const KEY = "fahrtenbuch.v1";
-const DEFAULTS = { home: "Seisenegg", car: "", kmRate: 0.5, passRate: 0.15, dietRate: 2.5, dietMax: 30, dietMinHours: 3, minDistance: 25, maxPlaceDays: 15, mealCut: 15, nightRate: 17, roundUp: true };
+const DEFAULTS = { owner: "", home: "Seisenegg", car: "", kmRate: 0.5, passRate: 0.15, dietRate: 2.5, dietMax: 30, dietMinHours: 3, minDistance: 25, maxPlaceDays: 15, mealCut: 15, nightRate: 17, roundUp: true };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -674,6 +695,7 @@ function render() {
   const trips = sortTrips(state.trips.filter(t => yearOf(t) === y));
   const T = yearTotals(y);
   $("sumYear").textContent = y;
+  document.documentElement.dataset.owner = s.owner || ""; $("ownerTag").textContent = s.owner || ""; $("ownerTag").hidden = !s.owner;
   $("sumTotal").textContent = eur(T.total);
   const parts = [[`Kilometergeld × ${fmtNum(s.kmRate, 2)}`, T.kmEur], ["Diäten", T.diet]];
   if (T.passEur) parts.push(["Mitfahrer", T.passEur]);
@@ -688,7 +710,7 @@ function render() {
     $("shBiz").textContent = fmtKm(st.biz) + " km"; $("shPriv").textContent = fmtKm(st.priv) + " km"; $("shAll").textContent = fmtKm(st.all) + " km";
     $("shareBar").style.width = Math.min(100, pct) + "%";
     $("shareTxt").innerHTML = `<b>${pct} % dienstlich, ${100 - pct} % privat.</b> Gezählt ab ${fmtNum(st.from)} km (${st.fromLabel}) bis ${fmtNum(st.to)} km (${st.toLabel}).`;
-    if (pct >= 50) warns.push(`Das Auto wird zu ${pct} % betrieblich genutzt. Kilometergeld ist für Selbständige nur bei unter 50 % erlaubt, darüber gehört das Auto ins Betriebsvermögen. Bitte mit dem Steuerberater klären.`);
+    if (pct >= 50) warns.push(`Das Auto wird zu ${pct} % betrieblich genutzt. Kilometergeld ist für Selbständige nur bei unter 50 % erlaubt, darüber gehört das Auto ins Betriebsvermögen. Bitte mit der Steuerberatung klären.`);
   } else $("shareBox").hidden = true;
   warns.push(...st.issues);
   const yo = yearOdo(y);
@@ -696,6 +718,7 @@ function render() {
   for (const [id, v] of [["yoStart", yo.start], ["yoEnd", yo.end]]) if (document.activeElement !== $(id)) $(id).value = v != null ? fmtNum(v) : "";
   $("yoHint").textContent = yo.start == null && yo.end == null ? "Damit auch die Privatkilometer vor der ersten und nach der letzten Dienstfahrt zählen. Den Stand vom 31.12. am Jahresende eintragen."
     : yo.end == null ? (y < new Date().getFullYear() ? "Stand vom 31.12. fehlt noch." : "Den Stand vom 31.12. am Jahresende eintragen.") : "";
+  if (!s.owner) warns.push("Bitte in den Einstellungen auswählen, wem dieses Fahrtenbuch gehört.");
   if (T.km > 30000) warns.push(`${fmtKm(T.km)} km dienstlich: Kilometergeld gibt es höchstens für 30.000 km im Jahr.`);
   $("yearWarn").innerHTML = warns.map(w => `<div class="warnbox">${esc(w)}</div>`).join("");
 
@@ -728,7 +751,7 @@ function render() {
     const d = new Date(t.date + "T12:00"), m = d.getMonth(), r = EV.get(t.id);
     if (m !== lastM) { html += `<div class="month label">${MONTHS[m]}</div>`; lastM = m; }
     const stops = (t.stops || []).filter(Boolean).join(" → ") || "–";
-    const extra = [passText(t), r.nights ? `${r.nights} Nacht${r.nights > 1 ? "e" : ""}` : ""].filter(Boolean).join(" · ");
+    const extra = [t.abroad ? "Ausland" : "", passText(t), r.nights ? `${r.nights} ${r.nights > 1 ? "Nächte" : "Nacht"}` : ""].filter(Boolean).join(" · ");
     html += `<button class="trip" type="button" data-id="${esc(t.id)}">
       <div class="d"><b class="num">${pad(d.getDate())}</b><span>${d.toLocaleDateString("de-AT", { weekday: "short" }).replace(".", "")}</span></div>
       <div style="min-width:0"><div class="where">${isPublic(t) ? `<span class="tag">Öffis</span>` : ""}${esc(stops)}</div><div class="proj">${esc(t.project || "Ohne Projekt")}${extra ? `<span style="color:var(--muted)"> · ${esc(extra)}</span>` : ""}</div>${!r.diet && r.reason ? `<div class="reason">Keine Diäten: ${esc(r.reason)}</div>` : ""}</div>
@@ -901,6 +924,7 @@ function openTrip(mode, t) {
   setStepper("tPass", t.passengers || 0); $("tPassNames").value = t.passNames || "";
   $("tDate0").value = t.date || todayStr(); $("tTime0").value = t.t0 || "";
   $("tDate1").value = t.endDate || t.date || todayStr(); $("tTime1").value = t.t1 || "";
+  $("tAbroad").checked = !!t.abroad;
   $("tFrom").value = t.from || state.settings.home; $("tTo").value = t.to || state.settings.home;
   $("tHours").value = numStr(t.hoursManual); $("tFar").value = numStr(t.farKm);
   $("tMeals").value = numStr(t.meals || null); $("tNights").value = numStr(t.nights); $("tPassKm").value = numStr(t.passKm);
@@ -926,6 +950,7 @@ function readFormRaw() {
     passengers: Number($("tPass").value) || 0, passNames: $("tPassNames").value.trim(),
     date: $("tDate0").value, t0: $("tTime0").value, endDate: $("tDate1").value || $("tDate0").value, t1: $("tTime1").value,
     from: $("tFrom").value.trim() || state.settings.home, to: $("tTo").value.trim() || state.settings.home,
+    abroad: $("tAbroad").checked,
     hoursManual: parseNum($("tHours").value), farKm: parseNum($("tFar").value),
     meals: parseNum($("tMeals").value) || 0, nights: parseNum($("tNights").value), passKm: passKmDefault(parseNum($("tPassKm").value)),
   };
@@ -960,6 +985,7 @@ function previewResult(f) {
 }
 function recalc() {
   const f = readForm(), km = totalKm(f), r = previewResult(f);
+  $("tAbroadHint").hidden = !f.abroad;
   const hasOdo = f.odoStart != null && f.odoEnd != null;
   $("cKm").textContent = isPublic(f) ? "Öffis" : hasOdo ? fmtKm(km) : "–";
   $("cHours").textContent = r.hours != null ? fmtNum(r.hours, r.hours % 1 ? 1 : 0) : "–";
@@ -988,7 +1014,7 @@ $("stops").addEventListener("input", (e) => { if (e.target.classList.contains("s
 $("stops").addEventListener("click", (e) => { const i = e.target.dataset.rm; if (i != null) { draftStops.splice(Number(i), 1); draftLegs = []; renderStops(); recalc(); } });
 $("btnAddStop").onclick = () => { draftStops.push(""); draftLegs = []; renderStops(); recalc(); const ins = document.querySelectorAll(".stopin"); ins[ins.length - 1].focus(); };
 $("legs").addEventListener("input", (e) => { if (e.target.classList.contains("legin")) { draftLegs[Number(e.target.dataset.i)] = parseNum(e.target.value); recalc(); } });
-$("tripForm").addEventListener("input", (e) => { if (["tOdo0", "tOdo1", "tDate0", "tTime0", "tDate1", "tTime1", "tHours", "tFar", "tMeals", "tNights", "tPassKm", "tPass", "tProject", "tFarPub", "tTicket"].includes(e.target.id)) recalc(); });
+$("tripForm").addEventListener("input", (e) => { if (["tOdo0", "tOdo1", "tDate0", "tTime0", "tDate1", "tTime1", "tHours", "tFar", "tMeals", "tNights", "tPassKm", "tPass", "tProject", "tFarPub", "tTicket", "tAbroad"].includes(e.target.id)) recalc(); });
 for (const id of ["tFrom", "tTo"]) $(id).addEventListener("input", () => { renderLegs(); recalc(); });
 $("tDate0").addEventListener("change", () => { if (!$("tDate1").value || $("tDate1").value < $("tDate0").value) $("tDate1").value = $("tDate0").value; recalc(); });
 
@@ -1052,8 +1078,11 @@ applyTheme(getTheme());
 
 /* ---------- settings ---------- */
 const SETTING_FIELDS = { stKm: "kmRate", stPass: "passRate", stDiet: "dietRate", stDietMax: "dietMax", stMin: "dietMinHours", stDist: "minDistance", stPlace: "maxPlaceDays", stMeal: "mealCut", stNight: "nightRate" };
+function setOwner(o) { $("ownerSeg").dataset.owner = o || ""; $("ownerSeg").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.owner === o))); }
+$("ownerSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setOwner(b.dataset.owner); });
 $("btnSettings").onclick = () => {
   const s = state.settings;
+  setOwner(s.owner);
   $("stHome").value = s.home; $("stCar").value = s.car || "";
   for (const [id, k] of Object.entries(SETTING_FIELDS)) $(id).value = numStr(s[k]);
   $("stRound").checked = !!s.roundUp;
@@ -1061,7 +1090,7 @@ $("btnSettings").onclick = () => {
 };
 $("settingsForm").onsubmit = (e) => {
   e.preventDefault();
-  const s = { ...state.settings, home: $("stHome").value.trim() || DEFAULTS.home, car: $("stCar").value.trim(), roundUp: $("stRound").checked };
+  const s = { ...state.settings, owner: $("ownerSeg").dataset.owner || "", home: $("stHome").value.trim() || DEFAULTS.home, car: $("stCar").value.trim(), roundUp: $("stRound").checked };
   for (const [id, k] of Object.entries(SETTING_FIELDS)) { const v = parseNum($(id).value); s[k] = v == null ? DEFAULTS[k] : v; }
   state.settings = s;
   changed(); show("home"); toast("Einstellungen gespeichert");
@@ -1143,7 +1172,7 @@ async function buildWorkbook(year) {
     }
     const e = EV.get(t.id), r = ws.getRow(row);
     const back = t.endDate && t.endDate !== t.date ? `${new Date(t.endDate + "T12:00").toLocaleDateString("de-AT", { day: "2-digit", month: "2-digit" })} ${t.t1 || ""}`.trim() : (t.t1 || null);
-    const note = [isPublic(t) ? `Öffentliche Verkehrsmittel${e.ticket ? `, Ticket ${eur(e.ticket)}` : ""}, ${fmtKm(e.far)} km vom Betrieb` : "", e.diet ? e.reason : (e.reason ? "Keine Diäten: " + e.reason : ""), e.nights ? `${e.nights} Nächtigung${e.nights > 1 ? "en" : ""} à ${eur(s.nightRate)}` : "", passText(t, e.passKm)].filter(Boolean).join("; ");
+    const note = [t.abroad ? "Auslandsreise" : "", isPublic(t) ? `Öffentliche Verkehrsmittel${e.ticket ? `, Ticket ${eur(e.ticket)}` : ""}, ${fmtKm(e.far)} km vom Betrieb` : "", e.diet ? e.reason : (e.reason ? "Keine Diäten: " + e.reason : ""), e.nights ? `${e.nights} Nächtigung${e.nights > 1 ? "en" : ""} à ${eur(s.nightRate)}` : "", passText(t, e.passKm)].filter(Boolean).join("; ");
     r.values = [utcDate(t.date), t.t0 || null, back, routeText(t), t.project || "", t.odoStart ?? null, t.odoEnd ?? null, isPublic(t) ? null : e.km, null,
       t.passengers || null, e.hours, r2(e.kmEur + e.ticket) || null, e.passEur || null, e.diet || null, e.nightEur || null,
       { formula: `SUM(L${row}:O${row})`, result: e.total }, note || null];
@@ -1215,6 +1244,15 @@ async function buildWorkbook(year) {
   data.addRow(["json"]);
   data.addRow([JSON.stringify({ type: "settings", ...s })]);
   for (const t of state.trips) data.addRow([JSON.stringify({ type: "trip", ...t })]);
+  // finished amounts of this year for the Backoffice, so the rules are worked out in one place only. "Aus iCloud laden" skips these rows
+  data.addRow([JSON.stringify({ type: "export", format: 1, owner: s.owner || "", year, exported: `${todayStr()}T${new Date().toTimeString().slice(0, 5)}`, car: s.car || "", kmRate: s.kmRate, passRate: s.passRate, dietRate: s.dietRate, dietMax: s.dietMax, nightRate: s.nightRate,
+    count: trips.length, km: T.km, kmEur: T.kmEur, passEur: T.passEur, diet: T.diet, nightEur: T.nightEur, ticket: T.ticket, total: T.total, bizKm: st.biz, allKm: st.all })]);
+  for (const t of trips) {
+    const e = EV.get(t.id);
+    data.addRow([JSON.stringify({ type: "result", id: t.id, date: t.date, endDate: t.endDate || t.date, t0: t.t0 || "", t1: t.t1 || "", route: routeText(t), project: t.project || "", mode: isPublic(t) ? "public" : "car", abroad: !!t.abroad,
+      odoStart: t.odoStart ?? null, odoEnd: t.odoEnd ?? null, km: e.km, hours: e.hours, passengers: Number(t.passengers) || 0, passNames: t.passNames || "", passKm: e.passKm, meals: Number(t.meals) || 0, nights: e.nights,
+      kmEur: e.kmEur, passEur: e.passEur, diet: e.diet, nightEur: e.nightEur, ticket: e.ticket, total: e.total, reason: e.reason })]);
+  }
   if (state.active) data.addRow([JSON.stringify({ type: "active", ...state.active })]);
   for (const [yr, o] of Object.entries(state.yearOdo || {})) data.addRow([JSON.stringify({ type: "yearOdo", year: Number(yr), ...o })]);
   return wb;
@@ -1261,7 +1299,7 @@ function buildPdf(year) {
     const e = EV.get(t.id);
     const back = t.endDate && t.endDate !== t.date ? `${new Date(t.endDate + "T12:00").toLocaleDateString("de-AT", { day: "2-digit", month: "2-digit" })} ${t.t1 || ""}`.trim() : (t.t1 || "");
     const time = t.t0 || back ? `${t.t0 || "?"} - ${back || "?"}` : "";
-    const note = [isPublic(t) ? `Öffis${e.ticket ? `, Ticket ${eur(e.ticket)}` : ""}, ${fmtKm(e.far)} km vom Betrieb` : "", e.diet ? e.reason : (e.reason ? "Keine Diäten: " + e.reason : ""), e.nights ? `${e.nights} Nächtigung${e.nights > 1 ? "en" : ""}` : "", passText(t)].filter(Boolean).join("; ");
+    const note = [t.abroad ? "Auslandsreise" : "", isPublic(t) ? `Öffis${e.ticket ? `, Ticket ${eur(e.ticket)}` : ""}, ${fmtKm(e.far)} km vom Betrieb` : "", e.diet ? e.reason : (e.reason ? "Keine Diäten: " + e.reason : ""), e.nights ? `${e.nights} Nächtigung${e.nights > 1 ? "en" : ""}` : "", passText(t)].filter(Boolean).join("; ");
     body.push({ note, cells: [
       new Date(t.date + "T12:00").toLocaleDateString("de-AT", { day: "2-digit", month: "2-digit", year: "numeric" }), time,
       pdfText(routeText(t)), pdfText(t.project || ""), isPublic(t) ? "" : fmtNum(t.odoStart), isPublic(t) ? "" : fmtNum(t.odoEnd), isPublic(t) ? "Öffis" : fmtKm(e.km), "",
@@ -1362,7 +1400,8 @@ $("btnLoadNo").onclick = () => { pendingLoad = null; $("loadConfirm").hidden = t
 $("btnLoadYes").onclick = () => {
   if (!pendingLoad) return;
   state.trips = pendingLoad.trips;
-  if (pendingLoad.settings) state.settings = { ...DEFAULTS, ...pendingLoad.settings };
+  // files from before version 14 do not say whose they are: keep what is set on this device
+  if (pendingLoad.settings) state.settings = { ...DEFAULTS, ...pendingLoad.settings, owner: pendingLoad.settings.owner || state.settings.owner || "" };
   state.yearOdo = pendingLoad.yearOdo || {};
   if (pendingLoad.active && !state.active) state.active = pendingLoad.active;
   state.dirty = false; state.lastSaved = new Date().toISOString();
